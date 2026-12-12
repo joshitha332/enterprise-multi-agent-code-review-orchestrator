@@ -1,0 +1,417 @@
+{
+  "pullRequest": {
+    "owner": "udacity",
+    "repo": "cd14715-simple-todo-app",
+    "number": 3
+  },
+  "fileReviews": [
+    {
+      "file": "src/premium.ts",
+      "codeQuality": {
+        "file": "src/premium.ts",
+        "issues": [
+          {
+            "line": 115,
+            "severity": "critical",
+            "category": "bug-risk",
+            "description": "chargeCard never calls a payment gateway. It inserts a payments row with status 'completed' and returns true, so processPremiumPayment upgrades the user (line 52) without any money moving.",
+            "suggestion": "Integrate a real processor (for example Stripe PaymentIntents) and record 'completed' only after it confirms, storing the gateway transaction ID. Until then, throw or gate the feature behind a disabled flag."
+          },
+          {
+            "line": 17,
+            "severity": "critical",
+            "category": "security",
+            "description": "PaymentDetails carries full PAN and CVV in plaintext (lines 17-19) and the server accepts them. This puts the service in PCI DSS scope and makes accidental logging or storage of card data easy. CVV must never be stored after authorization.",
+            "suggestion": "Accept only a gateway token or payment method ID (hosted fields or Stripe Elements). Make sure no code path logs or persists PAN or CVV."
+          },
+          {
+            "line": 33,
+            "severity": "high",
+            "category": "bug-risk",
+            "description": "Charge and upgrade are not transactional. If upgradeUserSubscription (line 52) fails after a successful charge, the customer is charged but not upgraded, with no refund or retry. Concurrent calls for one user can double-charge.",
+            "suggestion": "Use an idempotency key and a payment state machine (pending, captured, fulfilled). Fulfil the upgrade from a retry job or webhook, and refund automatically if fulfilment fails permanently."
+          },
+          {
+            "line": 28,
+            "severity": "high",
+            "category": "security",
+            "description": "userId is a caller-supplied parameter with no check that the caller is authenticated or owns the account. If exposed via an API, any caller can upgrade any user (IDOR). There is no rate limit or idempotency protection against card testing.",
+            "suggestion": "Derive userId from the authenticated session. Add per-user and per-IP rate limiting and an idempotency key."
+          },
+          {
+            "line": 120,
+            "severity": "high",
+            "category": "bug-risk",
+            "description": "chargeCard catches every error and returns false. Infrastructure failures look identical to real declines, and the error is only logged, so operators are not alerted.",
+            "suggestion": "Catch only expected gateway decline errors. Let unexpected errors propagate so they are retried or alerted on."
+          },
+          {
+            "line": 159,
+            "severity": "high",
+            "category": "security",
+            "description": "Access check fails open. If valid_until is NULL or invalid, new Date() yields Invalid Date, the comparison at line 162 is false, and access is granted.",
+            "suggestion": "Return false when Number.isNaN(validUntil.getTime()). Make valid_until NOT NULL in the schema."
+          },
+          {
+            "line": 167,
+            "severity": "high",
+            "category": "bug-risk",
+            "description": "JSON.parse(subscription.features) has no error handling. If the column is jsonb, the driver already returns an array and JSON.parse throws. If the parsed value is a string, includes() does substring matching and can grant unintended features.",
+            "suggestion": "Pick one storage type (jsonb is preferable) and read it directly. Validate that the result is string[] and fail closed otherwise."
+          },
+          {
+            "line": 81,
+            "severity": "medium",
+            "category": "bug-risk",
+            "description": "The expiry check builds a Date for the first day of the expiry month (line 82) and rejects it once passed (line 84). A card expiring 12/26 is rejected on 2026-12-12 even though it is valid until 2026-12-31. parseInt is also called without a radix.",
+            "suggestion": "Treat the card as expired only from the first day of the following month: now >= new Date(2000 + year, month, 1). Use Number() or parseInt(x, 10)."
+          },
+          {
+            "line": 65,
+            "severity": "medium",
+            "category": "bug-risk",
+            "description": "Card number validation checks only length. Non-digit characters pass, there is no Luhn checksum, and an undefined cardNumber throws a TypeError rather than returning a validation error.",
+            "suggestion": "Validate with /^\\d{13,19}$/ and a Luhn check, and guard against missing values. Ideally let the gateway perform this validation."
+          },
+          {
+            "line": 70,
+            "severity": "low",
+            "category": "bug-risk",
+            "description": "CVV validation checks only length. Non-numeric values pass, and an undefined cvv throws a TypeError.",
+            "suggestion": "Require /^\\d{3,4}$/ and guard against missing values."
+          },
+          {
+            "line": 40,
+            "severity": "medium",
+            "category": "bug-risk",
+            "description": "The check payment.amount < amount does not reject NaN, because NaN comparisons return false. The client-supplied amount is only a threshold; the server-computed amount is what is charged, so client input is confusing and unvalidated.",
+            "suggestion": "Require Number.isFinite(payment.amount) and reject mismatches explicitly, or drop the client-supplied amount since the server computes the price."
+          },
+          {
+            "line": 96,
+            "severity": "medium",
+            "category": "bug-risk",
+            "description": "PRICING[tier] has no runtime guard. An untyped caller passing 'free' gets undefined and NaN prices. Feature selection at lines 134-136 treats any non-'premium' value as enterprise, so unexpected values get enterprise features including api_access.",
+            "suggestion": "Use a const Record<PaidTier, TierConfig> at module scope and throw on any tier not in the map."
+          },
+          {
+            "line": 105,
+            "severity": "medium",
+            "category": "bug-risk",
+            "description": "Money is computed with floating point and never rounded to cents. Premium totals 11.07891, which is passed to the gateway and stored as a float.",
+            "suggestion": "Compute in integer cents with Math.round at each fee step, and pass integer minor units to the gateway."
+          },
+          {
+            "line": 141,
+            "severity": "medium",
+            "category": "bug-risk",
+            "description": "ON CONFLICT (user_id) fails at runtime unless subscriptions.user_id has a UNIQUE or PRIMARY KEY constraint. The migration is not in this PR. The upsert also overwrites tier unconditionally, so an enterprise user can be downgraded to premium.",
+            "suggestion": "Confirm the migration creates a unique index on user_id. Define explicit upgrade and downgrade rules and enforce them before the write."
+          },
+          {
+            "line": 188,
+            "severity": "medium",
+            "category": "bug-risk",
+            "description": "getUserSubscription calls JSON.parse(row.features) with the same jsonb-versus-text problem and no error handling. Row fields are also cast without validation.",
+            "suggestion": "Share one safe parse helper between both read functions and validate the row shape at runtime."
+          },
+          {
+            "line": 176,
+            "severity": "low",
+            "category": "performance",
+            "description": "SELECT * fetches every column, including any sensitive ones added later.",
+            "suggestion": "Select explicit columns: SELECT user_id, tier, valid_until, features FROM subscriptions WHERE user_id = $1."
+          },
+          {
+            "line": 124,
+            "severity": "low",
+            "category": "security",
+            "description": "console.error logs the raw error object. Database or gateway errors can include SQL text or parameters, which may expose personal or financial data in logs.",
+            "suggestion": "Log a sanitized message and error code through a structured logger with redaction."
+          },
+          {
+            "line": 82,
+            "severity": "low",
+            "category": "style",
+            "description": "parseInt is used without a radix, and the 2000 century offset is hard-coded in an expression.",
+            "suggestion": "Use Number(year) or parseInt(year, 10), and name the century offset as a constant."
+          }
+        ],
+        "overallScore": 10,
+        "summary": "Not production-ready. chargeCard is a stub that records a completed payment without calling a gateway, so paid tiers can be granted for free. Raw PAN and CVV are accepted in plaintext. The access check fails open on invalid dates, and several JSON.parse and money-handling paths are unsafe. There are no tests."
+      },
+      "testCoverage": {
+        "file": "src/premium.ts",
+        "hasTests": false,
+        "testFiles": [],
+        "untestedPaths": [
+          {
+            "type": "branch",
+            "location": "validatePaymentDetails: cardNumber length check (line 65)",
+            "priority": "critical",
+            "reasoning": "The first payment gate. Boundary lengths 15 and 17 are untested.",
+            "suggestedTest": "it.each(['411111111111111','41111111111111111'])('rejects card %s', async (n) => expect(processPremiumPayment('u1', validPayment({cardNumber: n}), 'premium')).rejects.toThrow('Invalid payment details'));"
+          },
+          {
+            "type": "branch",
+            "location": "validatePaymentDetails: cvv length check (line 70)",
+            "priority": "critical",
+            "reasoning": "CVV must be 3 or 4 digits. Boundaries 2 and 5 are untested.",
+            "suggestedTest": "it.each(['12','12345'])('rejects cvv %s', async (c) => expect(processPremiumPayment('u1', validPayment({cvv: c}), 'premium')).rejects.toThrow('Invalid payment details'));"
+          },
+          {
+            "type": "branch",
+            "location": "validatePaymentDetails: expired card check (lines 81-85)",
+            "priority": "critical",
+            "reasoning": "Expired cards must be rejected. The current-month behavior also needs to be pinned down.",
+            "suggestedTest": "jest.useFakeTimers().setSystemTime(new Date('2026-12-12T12:00:00Z')); await expect(processPremiumPayment('u1', validPayment({expiryDate: '11/26'}), 'premium')).rejects.toThrow('Invalid payment details');"
+          },
+          {
+            "type": "branch",
+            "location": "processPremiumPayment: payment.amount < amount (line 40)",
+            "priority": "critical",
+            "reasoning": "Underpayment must throw before any DB write.",
+            "suggestedTest": "await expect(processPremiumPayment('u1', validPayment({amount: 11.07}), 'premium')).rejects.toThrow('Insufficient payment amount'); expect(mockQuery).not.toHaveBeenCalled();"
+          },
+          {
+            "type": "branch",
+            "location": "chargeCard: catch path returns false (lines 120-126)",
+            "priority": "critical",
+            "reasoning": "A DB failure must return false and skip the upgrade.",
+            "suggestedTest": "mockQuery.mockRejectedValueOnce(new Error('db down')); await expect(processPremiumPayment('u1', validPayment(), 'premium')).resolves.toBe(false); expect(mockQuery).toHaveBeenCalledTimes(1);"
+          },
+          {
+            "type": "function",
+            "location": "upgradeUserSubscription: per-tier features and one-year validUntil (lines 133-143)",
+            "priority": "critical",
+            "reasoning": "Enterprise must receive api_access and team_collaboration. Premium must not.",
+            "suggestedTest": "await processPremiumPayment('u1', validPayment({amount: 60}), 'enterprise'); expect(JSON.parse(mockQuery.mock.calls[1][1][3])).toEqual(['unlimited_todos','priority_support','custom_themes','api_access','team_collaboration']);"
+          },
+          {
+            "type": "function",
+            "location": "calculateSubscriptionPrice (lines 95-109)",
+            "priority": "high",
+            "reasoning": "Tax and fee math drives the charge amount and is untested.",
+            "suggestedTest": "await processPremiumPayment('u1', validPayment({amount: 100}), 'premium'); expect(mockQuery.mock.calls[0][1][1]).toBeCloseTo(11.07891, 4);"
+          },
+          {
+            "type": "function",
+            "location": "validatePaymentDetails: expiry regex (line 76)",
+            "priority": "high",
+            "reasoning": "Rejects month 00, month 13, single-digit months, and wrong separators. None are tested.",
+            "suggestedTest": "it.each(['1/40','13/40','00/40','12-40'])('rejects expiry %s', async (e) => expect(processPremiumPayment('u1', validPayment({expiryDate: e}), 'premium')).rejects.toThrow('Invalid payment details'));"
+          },
+          {
+            "type": "function",
+            "location": "hasFeatureAccess (lines 150-169)",
+            "priority": "high",
+            "reasoning": "Four outcomes are untested: no row, expired, feature present, feature absent. The invalid-date fail-open case is also untested.",
+            "suggestedTest": "mockQuery.mockResolvedValueOnce([{features: JSON.stringify(['api_access']), valid_until: '2099-01-01'}]); await expect(hasFeatureAccess('u1','api_access')).resolves.toBe(true);"
+          },
+          {
+            "type": "function",
+            "location": "getUserSubscription (lines 175-190)",
+            "priority": "high",
+            "reasoning": "The null-on-no-row branch and the snake_case to camelCase mapping are untested.",
+            "suggestedTest": "mockQuery.mockResolvedValueOnce([]); await expect(getUserSubscription('u1')).resolves.toBeNull();"
+          },
+          {
+            "type": "edge-case",
+            "location": "validatePaymentDetails: non-numeric card number (line 65)",
+            "priority": "medium",
+            "reasoning": "A 16-character non-numeric string passes validation. Expected to fail until the digit check is added.",
+            "suggestedTest": "test.failing('rejects non-numeric card', async () => expect(processPremiumPayment('u1', validPayment({cardNumber: 'abcdabcdabcdabcd'}), 'premium')).rejects.toThrow('Invalid payment details'));"
+          },
+          {
+            "type": "edge-case",
+            "location": "processPremiumPayment: upgrade failure after successful charge (line 52)",
+            "priority": "medium",
+            "reasoning": "If the upsert fails after the charge, the customer is charged without an upgrade. Behavior is unspecified and untested.",
+            "suggestedTest": "mockQuery.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('upsert failed')); await expect(processPremiumPayment('u1', validPayment(), 'premium')).rejects.toThrow('upsert failed');"
+          }
+        ],
+        "coverageEstimate": 0,
+        "summary": "No test file exists for src/premium.ts. The only existing test file, src/todo.test.ts, covers ./todo. All payment, pricing, and access logic is untested. A src/premium.test.ts that mocks ./database can cover the critical paths listed below."
+      },
+      "refactorings": {
+        "file": "src/premium.ts",
+        "suggestions": [
+          {
+            "type": "pattern-improvement",
+            "location": "Subscription, processPremiumPayment, calculateSubscriptionPrice, upgradeUserSubscription (lines 9-13, 27-31, 95-109, 133-136)",
+            "impact": "high",
+            "description": "The 'premium' | 'enterprise' union is repeated four times. Prices and feature lists are split across separate places. Define PaidTier and Tier aliases and a single Record<PaidTier, TierConfig>.",
+            "before": "const PRICING = { premium: 9.99, enterprise: 49.99 }; const features = tier === 'premium' ? [3 items] : [5 items];",
+            "after": "export type PaidTier = 'premium' | 'enterprise'; const BASE = ['unlimited_todos','priority_support','custom_themes'] as const; const TIER_CONFIG: Record<PaidTier, {priceCents: number; features: readonly string[]}> = { premium: {priceCents: 999, features: BASE}, enterprise: {priceCents: 4999, features: [...BASE, 'api_access', 'team_collaboration']} };",
+            "benefits": "One source of truth per tier. The compiler flags missing tiers. Removes divergent feature lists and the free-tier pricing hole."
+          },
+          {
+            "type": "simplify",
+            "location": "calculateSubscriptionPrice (lines 95-109)",
+            "impact": "high",
+            "description": "Float money math with no rounding. Premium totals 11.07891. Switch to integer cents with explicit rounding.",
+            "before": "const tax = basePrice * TAX_RATE; const fee = basePrice * PROCESSING_FEE; return basePrice + tax + fee;",
+            "after": "const taxCents = Math.round(priceCents * TAX_RATE); const feeCents = Math.round(priceCents * PROCESSING_FEE_RATE); return priceCents + taxCents + feeCents; // premium = 1108",
+            "benefits": "Exact comparisons with explicit rounding. Premium total becomes 1108 cents. Rename amount to amountCents in PaymentDetails in the same change."
+          },
+          {
+            "type": "simplify",
+            "location": "validatePaymentDetails expiry block (lines 81-85)",
+            "impact": "high",
+            "description": "Correctness bug: the check rejects cards still valid in their expiry month. Extract a pure isCardExpired helper with the correct boundary.",
+            "before": "const expiryDateObj = new Date(2000 + parseInt(year), parseInt(month) - 1); if (expiryDateObj < new Date()) return false;",
+            "after": "function isCardExpired(month: number, year: number, now: Date = new Date()): boolean { return now >= new Date(2000 + year, month, 1); }",
+            "benefits": "Fixes the current-month rejection. The helper is pure and testable with a fixed clock."
+          },
+          {
+            "type": "extract-function",
+            "location": "validatePaymentDetails (lines 61-89)",
+            "impact": "low",
+            "description": "Magic numbers and a split-and-parse of the expiry string. Name the constants and use regex capture groups.",
+            "before": "if (cardNumber.length !== 16) return false; const [month, year] = expiryDate.split('/');",
+            "after": "const CARD_NUMBER_LENGTH = 16; const CVV_LENGTHS = [3, 4]; const EXPIRY_PATTERN = /^(0[1-9]|1[0-2])\\/(\\d{2})$/; const m = EXPIRY_PATTERN.exec(expiryDate); if (!m) return false; return !isCardExpired(Number(m[1]), Number(m[2]));",
+            "benefits": "Names the business rules and removes the double parse. Changing a CVV length is a one-line edit."
+          },
+          {
+            "type": "pattern-improvement",
+            "location": "chargeCard (lines 115-127) and processPremiumPayment (lines 27-55)",
+            "impact": "high",
+            "description": "chargeCard is named as a charge but only inserts a 'completed' row. Separate the gateway call from persistence and inject the gateway so it can be mocked.",
+            "before": "async function chargeCard(payment, amount) { await db.query(INSERT INTO payments ..., [lastFour, amount, 'completed']); return true; }",
+            "after": "export interface PaymentGateway { charge(payment: PaymentDetails, amountCents: number): Promise<{ok: true} | {ok: false; reason: string}>; } // processPremiumPayment(userId, payment, tier, gateway) { const r = await gateway.charge(...); if (!r.ok) throw ...; await recordPayment(...); await upgradeUserSubscription(...); }",
+            "benefits": "The name matches behavior. The gateway can be mocked. Payment records are written only after a real charge. Persistence and billing are separated."
+          },
+          {
+            "type": "pattern-improvement",
+            "location": "processPremiumPayment (lines 27-55)",
+            "impact": "medium",
+            "description": "Inconsistent error contract: validation throws, a failed charge returns false, and chargeCard swallows the cause. Use a typed PaymentError with a code.",
+            "before": "if (!validatePaymentDetails(payment)) throw new Error('Invalid payment details'); ... if (!paymentSuccessful) return false;",
+            "after": "export class PaymentError extends Error { constructor(readonly code: 'INVALID_DETAILS' | 'INSUFFICIENT_AMOUNT' | 'CHARGE_DECLINED', message: string) { super(message); this.name = 'PaymentError'; } }",
+            "benefits": "One failure path callers can handle with one try/catch and a switch on code. The underlying cause is preserved."
+          },
+          {
+            "type": "extract-function",
+            "location": "hasFeatureAccess (lines 150-169) and getUserSubscription (lines 175-190)",
+            "impact": "medium",
+            "description": "Both functions run the same SELECT and parse the same row. Extract findSubscriptionRow and toSubscription, and use explicit columns.",
+            "before": "const rows = await db.query('SELECT * FROM subscriptions WHERE user_id = $1', [userId]); ... features: JSON.parse(row.features)",
+            "after": "async function findSubscriptionRow(userId: string): Promise<SubscriptionRow | undefined> { const [row] = await db.query<SubscriptionRow>(`SELECT ${SUBSCRIPTION_COLUMNS} FROM subscriptions WHERE user_id = $1`, [userId]); return row; } function toSubscription(row: SubscriptionRow): Subscription { return { userId: row.user_id, tier: row.tier, validUntil: new Date(row.valid_until), features: parseFeatures(row.features) }; }",
+            "benefits": "One query and one mapping, so the read paths cannot drift. Shared parse logic is safer to fix in one place."
+          },
+          {
+            "type": "modernize",
+            "location": "hasFeatureAccess and getUserSubscription row handling (lines 150-190)",
+            "impact": "medium",
+            "description": "Rows are typed as any and read by string key with no checks. Define a SubscriptionRow interface and a parseFeatures helper that validates its output. Confirm whether the driver returns jsonb as a string or an array.",
+            "before": "const rows = await db.query(query, [userId]); const features = JSON.parse(subscription.features);",
+            "after": "interface SubscriptionRow { user_id: string; tier: Tier; valid_until: string | Date; features: string | string[]; } const parseFeatures = (raw: string | string[]): string[] => { const v = typeof raw === 'string' ? JSON.parse(raw) : raw; if (!Array.isArray(v) || !v.every(x => typeof x === 'string')) throw new Error('invalid features'); return v; };",
+            "benefits": "The compiler checks column access and the Tier type. The parsing contract is explicit and fails closed."
+          },
+          {
+            "type": "simplify",
+            "location": "Subscription interface (line 9-13) and upgradeUserSubscription (line 133)",
+            "impact": "low",
+            "description": "The 'free' tier is in the Subscription type, but no code path writes a free row. Use Tier for reads and PaidTier for writes.",
+            "before": "export interface Subscription { userId: string; tier: 'free' | 'premium' | 'enterprise'; validUntil: Date; features: string[]; }",
+            "after": "export type PaidTier = 'premium' | 'enterprise'; export type Tier = 'free' | PaidTier; export interface Subscription { userId: string; tier: Tier; validUntil: Date; features: readonly string[]; } // write path: tier: PaidTier",
+            "benefits": "The type matches reality. Readers can see which values can be stored."
+          }
+        ],
+        "summary": "Nine refactorings. The highest-value changes are a single tier configuration record, integer-cent pricing, a corrected isCardExpired helper, a separated gateway and persistence layer, consistent error types, and shared subscription row helpers."
+      }
+    }
+  ],
+  "summary": {
+    "totalFiles": 1,
+    "overallScore": 10,
+    "criticalIssues": 2,
+    "highPriorityTests": 10,
+    "refactoringOpportunities": 9
+  },
+  "recommendations": [
+    {
+      "priority": "critical",
+      "category": "security/bug-risk",
+      "description": "Do not merge. Replace the chargeCard stub with a real payment gateway integration. Until then, the feature must be disabled, because the current code grants paid tiers without charging.",
+      "files": [
+        "src/premium.ts"
+      ]
+    },
+    {
+      "priority": "critical",
+      "category": "security/PCI",
+      "description": "Stop accepting raw PAN and CVV on the server. Use gateway tokenization (hosted fields or Elements) and send only a payment method token to this function.",
+      "files": [
+        "src/premium.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "security",
+      "description": "Derive userId from the authenticated session, not from the caller. Add idempotency keys, rate limiting, and transactional charge-then-fulfil with refund on fulfilment failure.",
+      "files": [
+        "src/premium.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "security/bug-risk",
+      "description": "Fail closed in hasFeatureAccess: reject invalid valid_until dates, validate features as string[], and handle the jsonb-versus-text storage type explicitly. Make valid_until NOT NULL.",
+      "files": [
+        "src/premium.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "testing",
+      "description": "Add src/premium.test.ts with jest.mock('./database'). Cover card and CVV boundaries, expiry (including the current-month case), insufficient amount, charge failure, per-tier upgrade features, and both read paths. Run npm test in CI.",
+      "files": [
+        "src/premium.test.ts",
+        "src/premium.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "bug-risk",
+      "description": "Fix the expiry boundary so cards are valid through the end of their expiry month, and reject NaN or non-finite amounts.",
+      "files": [
+        "src/premium.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "maintainability",
+      "description": "Define a single tier configuration record keyed by PaidTier, integer-cent pricing with explicit rounding, and typed subscription rows with shared helpers.",
+      "files": [
+        "src/premium.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "operations",
+      "description": "Confirm the subscriptions migration adds a UNIQUE constraint on user_id, and define upgrade and downgrade rules. Add a migration for the payments table with user_id and transaction reference.",
+      "files": [
+        "src/premium.ts"
+      ]
+    },
+    {
+      "priority": "low",
+      "category": "style/logging",
+      "description": "Replace console.error with redacted structured logging, name magic numbers, add radix to parseInt, and select explicit columns instead of SELECT *.",
+      "files": [
+        "src/premium.ts"
+      ]
+    }
+  ],
+  "metadata": {
+    "analyzedAt": "2026-12-12T00:00:00Z",
+    "duration": 194367,
+    "agentVersions": {
+      "code-quality-analyzer": "unknown",
+      "test-coverage-analyzer": "unknown",
+      "refactoring-suggester": "unknown",
+      "lead-orchestrator": "unknown"
+    }
+  }
+}
